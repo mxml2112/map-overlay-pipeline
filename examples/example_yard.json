@@ -1,0 +1,29 @@
+{
+  "name": "Example Yard",
+  "description": "Fictional site plan of Example Yard, MXML Snoopy Company. Synthetic data at invented coordinates in open ocean.",
+  "image": "example_yard.png",
+  "size": [
+    2000,
+    1400
+  ],
+  "crs": "EPSG:4326",
+  "coordinate_order": "lon, lat",
+  "corners": {
+    "top_left": [
+      -30.00259949,
+      -19.9987558
+    ],
+    "top_right": [
+      -29.99786617,
+      -19.99813068
+    ],
+    "bottom_right": [
+      -29.99740051,
+      -20.00124419
+    ],
+    "bottom_left": [
+      -30.00213383,
+      -20.00186929
+    ]
+  }
+}

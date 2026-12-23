@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2">
+  <GroundOverlay>
+    <name>Example Yard</name>
+    <description>Fictional site plan of Example Yard, MXML Snoopy Company. Synthetic data at invented coordinates in open ocean.</description>
+    <Icon>
+      <href>example_yard.png</href>
+    </Icon>
+    <LatLonBox>
+      <north>-19.99842794</north>
+      <south>-20.00157204</south>
+      <east>-29.99761008</east>
+      <west>-30.00238992</west>
+      <rotation>8</rotation>
+    </LatLonBox>
+  </GroundOverlay>
+</kml>

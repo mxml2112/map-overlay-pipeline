@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Map Overlay Pipeline - overlay viewer</title>
+<link rel="icon" href="data:,">
+<!--
+  Static viewer. Expects, next to this file:
+    tiles/{z}/{x}/{y}.png   XYZ tiles written by "python -m overlay export-tiles"
+    tiles/metadata.js       sets window.OVERLAY_METADATA (same command)
+  The overlay is independent of the base map: if the base tiles cannot be
+  loaded the overlay is still drawn on a plain background.
+-->
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+      integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<style>
+  html, body { height: 100%; margin: 0; }
+  body { font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #282c34; }
+  #map { position: absolute; inset: 0; background: #dfe6ea; }
+  #panel {
+    position: absolute; z-index: 1000; top: 12px; right: 12px; width: 260px;
+    background: #fff; border-radius: 8px; padding: 14px 16px;
+    box-shadow: 0 1px 6px rgba(0, 0, 0, .3);
+  }
+  #panel h1 { font-size: 16px; margin: 0 0 2px; }
+  #panel p { margin: 0 0 10px; color: #5a5e66; font-size: 12px; }
+  #panel label { display: block; margin: 10px 0 4px; font-weight: 600; }
+  #panel input[type=range] { width: 100%; margin: 0; }
+  #panel .row { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+  #panel .row label { margin: 0; font-weight: 400; }
+  #panel button {
+    margin-top: 12px; width: 100%; padding: 8px; border: 1px solid #282c34;
+    border-radius: 6px; background: #282c34; color: #fff; font: inherit; cursor: pointer;
+  }
+  #panel button:hover { background: #3d434f; }
+  #readout { margin-top: 10px; font-size: 12px; color: #5a5e66; font-variant-numeric: tabular-nums; }
+  #status { margin-top: 8px; font-size: 12px; color: #9a4a00; }
+  #status:empty { display: none; }
+  @media (max-width: 720px) { #panel { left: 60px; width: auto; } }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="panel">
+  <h1 id="title">Overlay</h1>
+  <p id="description"></p>
+  <label for="opacity">Overlay opacity <span id="opacity-value">85%</span></label>
+  <input id="opacity" type="range" min="0" max="100" value="85">
+  <div class="row">
+    <input id="outline" type="checkbox" checked>
+    <label for="outline">Show overlay outline</label>
+  </div>
+  <button id="fit" type="button">Fit to overlay</button>
+  <div id="readout"></div>
+  <div id="status" role="status"></div>
+</div>
+
+<script src="tiles/metadata.js"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+        integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script>
+(function () {
+  var status = document.getElementById('status');
+  var meta = window.OVERLAY_METADATA;
+  if (!window.L) {
+    status.textContent = 'The map library could not be loaded. Check the network connection and reload.';
+    return;
+  }
+  if (!meta) {
+    status.textContent = 'tiles/metadata.js was not found. Run "python -m overlay export-tiles" first.';
+    return;
+  }
+
+  document.getElementById('title').textContent = meta.name;
+  document.getElementById('description').textContent = meta.description || '';
+
+  // MBTiles bounds are west,south,east,north; Leaflet wants [lat, lng] pairs.
+  var b = meta.bounds;
+  var bounds = L.latLngBounds([b[1], b[0]], [b[3], b[2]]);
+  var transparentPixel = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
+
+  var map = L.map('map', { maxZoom: 22, zoomSnap: 0.25 });
+
+  var base = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxNativeZoom: 19,
+    maxZoom: 22,
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+  }).addTo(map);
+  base.on('tileerror', function () {
+    status.textContent = 'The base map could not be loaded. Showing the overlay on a plain background.';
+  });
+
+  // Tiles exist only for minzoom..maxzoom; outside that range Leaflet
+  // rescales the nearest level instead of requesting tiles that do not exist.
+  // Fully transparent tiles are not stored. When the export lists the tiles
+  // that exist, the gaps are answered locally instead of with a 404.
+  var stored = null;
+  if (meta.tiles) {
+    stored = {};
+    meta.tiles.forEach(function (key) { stored[key] = true; });
+  }
+  var OverlayLayer = L.TileLayer.extend({
+    getTileUrl: function (coords) {
+      if (stored && !stored[coords.z + '/' + coords.x + '/' + coords.y]) { return transparentPixel; }
+      return L.TileLayer.prototype.getTileUrl.call(this, coords);
+    }
+  });
+  var overlay = new OverlayLayer('tiles/{z}/{x}/{y}.png', {
+    minNativeZoom: meta.minzoom,
+    maxNativeZoom: meta.maxzoom,
+    maxZoom: 22,
+    bounds: bounds,
+    opacity: 0.85,
+    errorTileUrl: transparentPixel,
+    attribution: meta.attribution || ''
+  }).addTo(map);
+
+  // The exact footprint (rotated corners) when known, else the bounding box.
+  var ring = meta.footprint
+    ? meta.footprint.map(function (p) { return [p[1], p[0]]; })
+    : [bounds.getNorthWest(), bounds.getNorthEast(), bounds.getSouthEast(), bounds.getSouthWest()];
+  var outline = L.polygon(ring, {
+    color: '#d6336c', weight: 2, dashArray: '6 4', fill: false, interactive: false
+  }).addTo(map);
+
+  // Leave room for the control panel: beside the map on wide screens,
+  // above it on narrow ones.
+  var panel = document.getElementById('panel');
+  function fit() {
+    var wide = window.innerWidth > 720;
+    map.fitBounds(bounds, {
+      paddingTopLeft: [24, wide ? 24 : panel.offsetHeight + 36],
+      paddingBottomRight: [wide ? panel.offsetWidth + 36 : 24, 24]
+    });
+  }
+  fit();
+  L.control.scale({ imperial: false }).addTo(map);
+
+  var slider = document.getElementById('opacity');
+  slider.addEventListener('input', function () {
+    overlay.setOpacity(slider.value / 100);
+    document.getElementById('opacity-value').textContent = slider.value + '%';
+  });
+  document.getElementById('outline').addEventListener('change', function (event) {
+    if (event.target.checked) { outline.addTo(map); } else { outline.remove(); }
+  });
+  document.getElementById('fit').addEventListener('click', fit);
+
+  var readout = document.getElementById('readout');
+  function update() {
+    var c = map.getCenter();
+    readout.textContent = 'Zoom ' + map.getZoom().toFixed(2) +
+      ' (tiles ' + meta.minzoom + '-' + meta.maxzoom + ') | ' +
+      'lat ' + c.lat.toFixed(5) + ', lon ' + c.lng.toFixed(5);
+  }
+  map.on('moveend zoomend', update);
+  update();
+})();
+</script>
+</body>
+</html>

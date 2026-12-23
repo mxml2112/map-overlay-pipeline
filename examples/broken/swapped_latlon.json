@@ -1,0 +1,12 @@
+{
+  "name": "Example Yard (deliberately broken: latitude and longitude swapped)",
+  "description": "Same fictional plan as ../example_yard.kml, but the latitudes were typed into west/east and the longitudes into south/north. All four numbers are valid coordinates, so nothing fails; the overlay is simply drawn about 1,500 km away and stretched.",
+  "image": "../example_yard.png",
+  "bounds": {
+    "west": -20.00157204,
+    "south": -30.00238992,
+    "east": -19.99842794,
+    "north": -29.99761008
+  },
+  "rotation": 8.0
+}
